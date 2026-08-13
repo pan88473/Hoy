@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
+<title>🧩 Rompecabezas</title>
+<style>
+:root{
+  --bg:#0b0b10;--card:#17171f;--card2:#20202a;--text:#f7f7fa;
+  --muted:#a7a7b4;--accent:#ff6aa9;--line:#343440;
+}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,sans-serif}
+body{padding-bottom:30px}
+header{
+  position:sticky;top:0;z-index:20;background:rgba(11,11,16,.94);
+  backdrop-filter:blur(14px);border-bottom:1px solid var(--line);padding:12px
+}
+.top{max-width:900px;margin:auto;display:flex;align-items:center;justify-content:space-between;gap:10px}
+h1{font-size:19px;margin:0}
+#status{font-size:12px;color:var(--muted);margin-top:2px}
+#time{font-variant-numeric:tabular-nums;color:var(--accent);font-weight:800}
+main{max-width:900px;margin:auto;padding:12px}
+.card{
+  background:var(--card);border:1px solid var(--line);border-radius:18px;
+  padding:12px;margin-bottom:12px;box-shadow:0 12px 40px #0007
+}
+.section-title{font-weight:800;margin:2px 0 10px}
+#images{
+  display:flex;gap:8px;overflow-x:auto;padding:2px 1px 7px;
+  scrollbar-width:thin
+}
+.thumb{
+  flex:0 0 74px;height:74px;border:2px solid transparent;border-radius:10px;
+  overflow:hidden;background:var(--card2);padding:0
+}
+.thumb.active{border-color:var(--accent)}
+.thumb img{width:100%;height:100%;object-fit:cover;display:block}
+#boardWrap{width:min(100%,650px);margin:auto;position:relative}
+#board{
+  display:block;width:100%;height:auto;background:#09090c;border-radius:12px;
+  touch-action:none;box-shadow:0 5px 25px #0008
+}
+#win{
+  display:none;position:absolute;inset:0;place-items:center;background:#000b;border-radius:12px
+}
+#win.show{display:grid}
+.winbox{background:var(--card);border:1px solid #555563;border-radius:18px;padding:22px;text-align:center}
+.controls{display:flex;gap:7px;flex-wrap:wrap;margin-top:10px}
+button,select{
+  appearance:none;border:1px solid var(--line);background:var(--card2);color:var(--text);
+  border-radius:11px;padding:9px 11px;font-weight:750;font-size:14px
+}
+button:active{transform:scale(.97)}
+button.active{background:var(--accent);color:#1b0b12;border-color:var(--accent)}
+#hint{font-size:12px;color:var(--muted);text-align:center;margin:9px 0 2px}
+#pieces{
+  display:grid;grid-template-columns:repeat(5,1fr);gap:6px;max-height:390px;
+  overflow:auto;padding:7px;background:#0d0d12;border-radius:12px
+}
+.piece{
+  aspect-ratio:1/1;border:1px solid #41414c;border-radius:7px;overflow:hidden;
+  background:#25252d;touch-action:none;user-select:none
+}
+.piece canvas{display:block;width:100%;height:100%}
+.piece.done{opacity:.16;pointer-events:none}
+.music{display:grid;grid-template-columns:auto 1fr auto;gap:9px;align-items:center}
+.music-title{font-size:13px;font-weight:800}
+#progress{width:100%;accent-color:var(--accent)}
+.music-time{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+#error{display:none;background:#30151e;border:1px solid #6d2c3e;color:#ffd7e2;padding:10px;border-radius:11px;font-size:13px}
+.loading{text-align:center;color:var(--muted);padding:16px}
+@media(min-width:650px){
+  #pieces{grid-template-columns:repeat(10,1fr)}
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="top">
+    <div>
+      <h1>🧩 Rompecabezas</h1>
+      <div id="status">Buscando imágenes...</div>
+    </div>
+    <div id="time">00:00</div>
+  </div>
+</header>
+
+<main>
+  <div class="card">
+    <div class="section-title">🖼️ Imágenes</div>
+    <div id="images"><div class="loading">Cargando imágenes de GitHub...</div></div>
+    <div id="error"></div>
+  </div>
+
+  <div class="card">
+    <div id="boardWrap">
+      <canvas id="board"></canvas>
+      <div id="win">
+        <div class="winbox">
+          <div style="font-size:38px">🎉</div>
+          <h2 style="margin:5px 0">¡Completado!</h2>
+          <p id="final" style="color:var(--muted)"></p>
+          <button id="again">🔄 Jugar otra vez</button>
+        </div>
+      </div>
+    </div>
+    <div class="controls">
+      <button class="size active" data-n="10">100 piezas</button>
+      <button class="size" data-n="8">64 piezas</button>
+      <button class="size" data-n="6">36 piezas</button>
+      <button id="shuffle">🔀 Mezclar</button>
+      <button id="peek">👁 Vista previa</button>
+    </div>
+    <div id="hint">Arrastra una pieza desde abajo hasta su lugar. En móvil puedes tocar y arrastrar.</div>
+  </div>
+
+  <div class="card">
+    <div class="section-title">🎵 Música</div>
+    <div class="music">
+      <button id="play">▶️</button>
+      <input id="progress" type="range" min="0" max="100" value="0">
+      <div class="music-time" id="musicTime">00:00</div>
+    </div>
+    <div class="music-title" style="margin-top:8px">musica1.mid</div>
+    <div style="font-size:11px;color:var(--muted);margin-top:3px">
+      El MIDI se reproduce con un sintetizador del navegador.
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="section-title">🧩 Piezas</div>
+    <div id="pieces"></div>
+  </div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@tonejs/midi@2.0.28/build/Midi.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/tone@15.1.22/build/Tone.js"></script>
+<script>
+/*
+  Este HTML está pensado para GitHub Pages.
+
+  Detecta automáticamente todas las imágenes de LA MISMA CARPETA
+  donde está este index.html usando la API pública de GitHub.
+
+  También busca musica1.mid en esa misma carpeta.
+
+  Si usas una carpeta diferente, cambia IMAGE_FOLDER y MIDI_FILE.
+*/
+const IMAGE_FOLDER = "";       // Ejemplo: "imagenes"
+const MIDI_FILE = "musica1.mid";
+
+const board = document.getElementById("board");
+const ctx = board.getContext("2d");
+const piecesBox = document.getElementById("pieces");
+const imagesBox = document.getElementById("images");
+const statusEl = document.getElementById("status");
+const errorEl = document.getElementById("error");
+const win = document.getElementById("win");
+const finalEl = document.getElementById("final");
+const timeEl = document.getElementById("time");
+
+let N = 10, img = new Image(), imageList = [], selectedIndex = 0;
+let pieces = [], placed = 0, start = 0, timer = null, preview = false;
+let audioReady = false, midiData = null, synths = [], parts = [], audioPlaying = false;
+let musicStart = 0, musicDuration = 0, musicTimer = null;
+
+function getGitHubInfo(){
+  const host = location.hostname;
+  const path = decodeURIComponent(location.pathname).replace(/^\/+|\/+$/g,"").split("/").filter(Boolean);
+
+  if(!host.endsWith(".github.io")){
+    throw new Error("Abre esta página desde GitHub Pages (usuario.github.io/repositorio/).");
+  }
+
+  const owner = host.split(".")[0];
+  const repo = path.length ? path[0] : "";
+  if(!repo) throw new Error("No se pudo detectar el repositorio de GitHub.");
+
+  let folder = IMAGE_FOLDER.replace(/^\/+|\/+$/g,"");
+  if(!folder && path.length > 1) folder = path.slice(1).join("/");
+
+  return {owner,repo,folder};
+}
+
+async function githubContents(){
+  const {owner,repo,folder} = getGitHubInfo();
+  const api = "https://api.github.com/repos/"+encodeURIComponent(owner)+"/"+encodeURIComponent(repo)+"/contents/"+folder;
+  const r = await fetch(api,{headers:{Accept:"application/vnd.github+json"}});
+  if(!r.ok) throw new Error("GitHub API respondió "+r.status+". El repositorio debe ser público.");
+  const data = await r.json();
+  if(!Array.isArray(data)) throw new Error("La ruta indicada no es una carpeta.");
+  return data;
+}
+
+async function loadImages(){
+  try{
+    const files = await githubContents();
+    imageList = files.filter(x =>
+      x.type==="file" && /\.(jpg|jpeg|png|webp|gif|bmp)$/i.test(x.name)
+    );
+    if(!imageList.length) throw new Error("No encontré imágenes en esta carpeta.");
+
+    imagesBox.innerHTML="";
+    imageList.forEach((f,i)=>{
+      const b=document.createElement("button");
+      b.className="thumb"+(i===0?" active":"");
+      b.title=f.name;
+      const im=document.createElement("img");
+      im.src=f.download_url;
+      im.loading="lazy";
+      b.appendChild(im);
+      b.onclick=()=>selectImage(i);
+      imagesBox.appendChild(b);
+    });
+
+    statusEl.textContent=`${imageList.length} imagen${imageList.length===1?"":"es"} encontrada${imageList.length===1?"":"s"}`;
+    await selectImage(0);
+  }catch(e){
+    statusEl.textContent="No se pudieron cargar las imágenes";
+    errorEl.style.display="block";
+    errorEl.textContent="⚠️ "+e.message;
+  }
+}
+
+function selectImage(i){
+  selectedIndex=i;
+  document.querySelectorAll(".thumb").forEach((x,k)=>x.classList.toggle("active",k===i));
+  const newImg=new Image();
+  newImg.onload=()=>{img=newImg; buildPuzzle()};
+  newImg.src=imageList[i].download_url;
+}
+
+function buildPuzzle(){
+  clearInterval(timer);
+  placed=0; pieces=[]; preview=false; win.classList.remove("show");
+  piecesBox.innerHTML="";
+  const ratio=img.naturalHeight/img.naturalWidth;
+  board.width=720;
+  board.height=Math.max(420,Math.round(board.width*ratio));
+  drawBoard();
+  for(let r=0;r<N;r++){
+    for(let c=0;c<N;c++){
+      const el=document.createElement("div");
+      el.className="piece";
+      const cv=document.createElement("canvas");
+      el.width=160; cv.height=160;
+      el.appendChild(cv);
+      el.dataset.r=r; el.dataset.c=c;
+      el.addEventListener("pointerdown",dragPiece);
+      piecesBox.appendChild(el);
+      const p={r,c,el,placed:false};
+      pieces.push(p);
+      drawMini(cv,r,c);
+    }
+  }
+  shuffle();
+  updateStats();
+  start=Date.now();
+  timer=setInterval(updateTimer,250);
+}
+
+function drawMini(cv,r,c){
+  const sw=board.width/N, sh=board.height/N;
+  const g=cv.getContext("2d");
+  g.clearRect(0,0,cv.width,cv.height);
+  g.drawImage(img,c*sw,r*sh,sw,sh,0,0,cv.width,cv.height);
+}
+
+function drawBoard(){
+  ctx.clearRect(0,0,board.width,board.height);
+  if(preview){
+    ctx.globalAlpha=.28;
+    ctx.drawImage(img,0,0,board.width,board.height);
+    ctx.globalAlpha=1;
+  }
+  ctx.strokeStyle="rgba(255,255,255,.16)";
+  ctx.lineWidth=1;
+  const sw=board.width/N,sh=board.height/N;
+  for(let i=1;i<N;i++){
+    ctx.beginPath();ctx.moveTo(i*sw,0);ctx.lineTo(i*sw,board.height);ctx.stroke();
+    ctx.beginPath();ctx.moveTo(0,i*sh);ctx.lineTo(board.width,i*sh);ctx.stroke();
+  }
+  pieces.filter(p=>p.placed).forEach(drawPlaced);
+}
+
+function drawPlaced(p){
+  const sw=board.width/N,sh=board.height/N;
+  ctx.drawImage(img,p.c*sw,p.r*sh,sw,sh,p.c*sw,p.r*sh,sw,sh);
+}
+
+function shuffle(){
+  const a=[...pieces].sort(()=>Math.random()-.5);
+  a.forEach(p=>piecesBox.appendChild(p.el));
+}
+
+function updateStats(){
+  statusEl.textContent=`${placed}/${N*N} piezas • ${imageList[selectedIndex]?.name||""}`;
+}
+function updateTimer(){
+  if(start) timeEl.textContent=format((Date.now()-start)/1000);
+}
+function format(s){
+  s=Math.max(0,Math.floor(s));
+  return String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0");
+}
+
+function dragPiece(e){
+  const el=e.currentTarget;
+  const r=+el.dataset.r,c=+el.dataset.c;
+  const p=pieces.find(x=>x.r===r&&x.c===c);
+  if(!p||p.placed)return;
+  e.preventDefault();
+  el.setPointerCapture(e.pointerId);
+
+  const ghost=document.createElement("canvas");
+  ghost.width=190;ghost.height=190;
+  ghost.style.cssText="position:fixed;z-index:99999;pointer-events:none;width:145px;height:145px;border:2px solid #ff6aa9;border-radius:8px;box-shadow:0 10px 35px #000;transform:translate(-50%,-50%)";
+  document.body.appendChild(ghost);
+  const gg=ghost.getContext("2d");
+  const sw=board.width/N,sh=board.height/N;
+  gg.drawImage(img,c*sw,r*sh,sw,sh,0,0,190,190);
+
+  const move=ev=>{
+    ghost.style.left=ev.clientX+"px";
+    ghost.style.top=ev.clientY+"px";
+  };
+  const end=ev=>{
+    document.removeEventListener("pointermove",move);
+    document.removeEventListener("pointerup",end);
+    ghost.remove();
+
+    const br=board.getBoundingClientRect();
+    if(ev.clientX<br.left||ev.clientX>br.right||ev.clientY<br.top||ev.clientY>br.bottom)return;
+    const x=(ev.clientX-br.left)*(board.width/br.width);
+    const y=(ev.clientY-br.top)*(board.height/br.height);
+    const tx=(c+.5)*sw,ty=(r+.5)*sh;
+    if(Math.hypot(x-tx,y-ty)<Math.min(sw,sh)*.62){
+      p.placed=true;placed++;el.classList.add("done");drawPlaced(p);updateStats();
+      if(placed===N*N)finish();
+    }
+  };
+  document.addEventListener("pointermove",move);
+  document.addEventListener("pointerup",end,{once:true});
+  move(e);
+}
+
+function finish(){
+  clearInterval(timer);
+  finalEl.textContent=`Terminaste en ${format((Date.now()-start)/1000)}.`;
+  win.classList.add("show");
+}
+
+/* ---------- controles ---------- */
+document.querySelectorAll(".size").forEach(b=>b.onclick=()=>{
+  document.querySelectorAll(".size").forEach(x=>x.classList.remove("active"));
+  b.classList.add("active");
+  N=+b.dataset.n;
+  buildPuzzle();
+});
+document.getElementById("shuffle").onclick=shuffle;
+document.getElementById("again").onclick=buildPuzzle;
+document.getElementById("peek").onclick=()=>{
+  preview=!preview;
+  document.getElementById("peek").textContent=preview?"🙈 Ocultar":"👁 Vista previa";
+  drawBoard();
+};
+
+/* ---------- MIDI ---------- */
+const playBtn=document.getElementById("play");
+const progress=document.getElementById("progress");
+const musicTime=document.getElementById("musicTime");
+
+async function loadMIDI(){
+  try{
+    const {owner,repo,folder}=getGitHubInfo();
+    const path=(folder?folder+"/":"")+MIDI_FILE;
+    const raw=`https://raw.githubusercontent.com/${owner}/${repo}/HEAD/${path}`;
+    const res=await fetch(raw);
+    if(!res.ok)throw new Error("No encontré "+MIDI_FILE);
+    midiData=await res.arrayBuffer();
+  }catch(e){
+    playBtn.disabled=true;
+    playBtn.title=e.message;
+  }
+}
+
+async function toggleMusic(){
+  if(!midiData)return;
+  await Tone.start();
+
+  if(audioPlaying){
+    Tone.Transport.pause();
+    audioPlaying=false;
+    playBtn.textContent="▶️";
+    return;
+  }
+
+  stopSynths();
+  const midi=new Midi(midiData);
+  musicDuration=midi.duration;
+  Tone.Transport.cancel();
+  Tone.Transport.position=0;
+
+  synths=[];parts=[];
+  midi.tracks.forEach(track=>{
+    const synth=new Tone.PolySynth(Tone.Synth).toDestination();
+    synths.push(synth);
+    const part=new Tone.Part((time,note)=>{
+      synth.triggerAttackRelease(note.name,note.duration,time,note.velocity);
+    },track.notes.map(n=>({
+      time:n.time,name:n.name,duration:n.duration,velocity:n.velocity
+    })));
+    part.start(0);
+    parts.push(part);
+  });
+
+  Tone.Transport.start();
+  audioPlaying=true;
+  musicStart=performance.now();
+  playBtn.textContent="⏸️";
+  clearInterval(musicTimer);
+  musicTimer=setInterval(updateMusic,100);
+}
+
+function updateMusic(){
+  const pos=Tone.Transport.seconds;
+  progress.value=musicDuration?Math.min(100,pos/musicDuration*100):0;
+  musicTime.textContent=format(pos);
+  if(musicDuration&&pos>=musicDuration){
+    clearInterval(musicTimer);audioPlaying=false;playBtn.textContent="▶️";
+    progress.value=0;musicTime.textContent="00:00";
+  }
+}
+function stopSynths(){
+  parts.forEach(p=>p.dispose());parts=[];
+  synths.forEach(s=>s.dispose());synths=[];
+}
+progress.oninput=async()=>{
+  if(!midiData)return;
+  await Tone.start();
+  const midi=new Midi(midiData);
+  if(!parts.length){
+    await toggleMusic();
+  }
+  Tone.Transport.seconds=(+progress.value/100)*midi.duration;
+};
+playBtn.onclick=toggleMusic;
+
+loadImages();
+loadMIDI();
+</script>
+</body>
+</html>
